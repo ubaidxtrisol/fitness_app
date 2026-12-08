@@ -25,7 +25,7 @@ class GetReadyCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 39, 10, 0),
+      padding: const EdgeInsets.fromLTRB(14, 20, 14, 18),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

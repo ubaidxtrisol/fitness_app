@@ -63,8 +63,8 @@ dependencies:
   crypto: ^3.0.7
   shared_ads_sdk:
     git:
-      url: git@github.com:ubaidxtrisol/shared_ads_sdk.git
-      ref: v0.3.0
+      url: https://github.com/Trisol-Technologeis/shared_ads_sdk.git
+      ref: v0.6.2-beta.1
 
 dev_dependencies:
   flutter_test:

@@ -53,6 +53,13 @@ kotlin {
     }
 }
 
+// shared_ads_sdk uses the GMA Next-Gen SDK, which ships its own copies of the legacy ads classes.
+configurations.all {
+    exclude(group = "com.google.android.gms", module = "play-services-ads")
+    exclude(group = "com.google.android.gms", module = "play-services-ads-lite")
+    exclude(group = "com.google.android.gms", module = "play-services-ads-api")
+}
+
 flutter {
     source = "../.."
 }

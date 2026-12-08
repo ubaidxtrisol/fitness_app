@@ -6,9 +6,9 @@ import android.view.View
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.TextView
-import com.google.android.gms.ads.nativead.MediaView
-import com.google.android.gms.ads.nativead.NativeAd
-import com.google.android.gms.ads.nativead.NativeAdView
+import com.google.android.libraries.ads.mobile.sdk.nativead.MediaView
+import com.google.android.libraries.ads.mobile.sdk.nativead.NativeAd
+import com.google.android.libraries.ads.mobile.sdk.nativead.NativeAdView
 import io.flutter.plugins.googlemobileads.NativeAdFactory
 import com.example.fitness_app.databinding.AdNativeLargeBinding
 import com.example.fitness_app.databinding.AdNativeMediumBinding
@@ -72,7 +72,6 @@ fun populateNativeAdView(
     iconView: ImageView?
 ) {
     // Set the views.
-    adView.mediaView = mediaView
     adView.headlineView = headlineView
     adView.bodyView = bodyView
     adView.callToActionView = callToActionView
@@ -83,7 +82,7 @@ fun populateNativeAdView(
 
     if (mediaView != null) {
         if (nativeAd.mediaContent != null) {
-            mediaView.mediaContent = nativeAd.mediaContent
+            nativeAd.mediaContent?.let { mediaView.mediaContent = it }
             mediaView.visibility = View.VISIBLE
         } else {
             mediaView.visibility = View.GONE
@@ -115,5 +114,5 @@ fun populateNativeAdView(
 
     // This method tells the Google Mobile Ads SDK that you have finished populating your
     // native ad view with this native ad.
-    adView.setNativeAd(nativeAd)
+    adView.registerNativeAd(nativeAd, mediaView)
 }

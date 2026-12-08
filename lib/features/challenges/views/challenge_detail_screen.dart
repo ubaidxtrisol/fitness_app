@@ -77,62 +77,8 @@ class _ChallengeDetailScreenState extends State<ChallengeDetailScreen> {
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
               physics: const BouncingScrollPhysics(),
               children: [
-                // Hero (12:1854) — "28 Days" pill over the two-tone title.
-                ChallengeHeroBanner(
-                  contentPadding: const EdgeInsets.only(left: 16, top: 46),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // Days pill (12:1891)
-                      Container(
-                        height: 17.23,
-                        width: 59,
-                        alignment: Alignment.center,
-                        padding: const EdgeInsets.symmetric(horizontal: 9.572),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFFEFD),
-                          borderRadius: BorderRadius.circular(5.743),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x40000000),
-                              blurRadius: 0.957,
-                            ),
-                          ],
-                        ),
-                        child: Text(
-                          challenge.daysLabel,
-                          style: const TextStyle(
-                            fontSize: 7.658,
-                            height: 1,
-                            fontWeight: FontWeight.w400,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                      ),
-                      10.heightBox,
-
-                      // Two-tone title (12:1872)
-                      Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(text: challenge.titleLead),
-                            TextSpan(
-                              text: challenge.titleAccent,
-                              style: const TextStyle(color: AppColors.primary),
-                            ),
-                          ],
-                        ),
-                        style: const TextStyle(
-                          fontSize: 24.98,
-                          height: 1,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                // Hero banner — challenge thumbnail with no text or card on it.
+                ChallengeHeroBanner(thumbnailUrl: challenge.thumbnailUrl),
                 20.heightBox,
 
                 // Join button, or — once joined — the overall progress bar.
@@ -224,9 +170,10 @@ class _ChallengeDetailScreenState extends State<ChallengeDetailScreen> {
                                   value: progress.percentComplete,
                                   minHeight: 10,
                                   backgroundColor: AppColors.primaryLight,
-                                  valueColor: const AlwaysStoppedAnimation<Color>(
-                                    AppColors.primary,
-                                  ),
+                                  valueColor:
+                                      const AlwaysStoppedAnimation<Color>(
+                                        AppColors.primary,
+                                      ),
                                 ),
                               ),
                             ),
@@ -268,15 +215,11 @@ class _ChallengeDetailScreenState extends State<ChallengeDetailScreen> {
                             week: week,
                             day: week.days[dayIndex],
                             weekNumber: index + 1,
-                            isUnlocked: progress.isDayUnlocked(
-                              index,
-                              dayIndex,
-                            ),
+                            isUnlocked: progress.isDayUnlocked(index, dayIndex),
                             isCompleted:
                                 progress.statusOf(index, dayIndex) ==
                                 ChallengeDayStatus.completed,
-                            currentPositionLabel: progress
-                                .currentPositionLabel,
+                            currentPositionLabel: progress.currentPositionLabel,
                           ),
                         );
                         // A workout may have just finished — reflect it.

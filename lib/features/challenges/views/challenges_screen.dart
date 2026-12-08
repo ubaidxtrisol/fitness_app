@@ -38,7 +38,9 @@ class _ChallengesScreenState extends State<ChallengesScreen> {
 
   Future<void> _load() async {
     final challenges = await ChallengeRepository.loadChallenges();
-    final joinedIds = (await _joinedRepo.all()).map((r) => r.challengeId).toSet();
+    final joinedIds = (await _joinedRepo.all())
+        .map((r) => r.challengeId)
+        .toSet();
 
     final cards = <String, ChallengeModel>{};
     for (final challenge in challenges) {
@@ -89,8 +91,8 @@ class _ChallengesScreenState extends State<ChallengesScreen> {
               padding: const EdgeInsets.fromLTRB(16, 22, 16, 24),
               physics: const BouncingScrollPhysics(),
               itemCount: challenges.length,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: MediaQuery.of(context).size.width > 600 ? 2 : 1,
                 crossAxisSpacing: 16.7,
                 mainAxisSpacing: 12.2,
                 // 172.256 x 216.463 — the card's own aspect at grid scale.

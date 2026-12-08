@@ -15,7 +15,6 @@
 -keep class **_Impl { *; }
 
 # Google Mobile Ads
--keep class com.google.android.gms.ads.** { *; }
 
 # Google Play Core (Flutter deferred components)
 -dontwarn com.google.android.play.core.**

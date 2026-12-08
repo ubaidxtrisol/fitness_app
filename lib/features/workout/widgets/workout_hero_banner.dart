@@ -16,7 +16,7 @@ class WorkoutHeroBanner extends StatelessWidget {
 
   const WorkoutHeroBanner({
     super.key,
-    this.height = 202,
+    this.height = 172,
     required this.contentPadding,
     this.thumbnailUrl,
     this.imageUrl,
@@ -24,41 +24,37 @@ class WorkoutHeroBanner extends StatelessWidget {
     required this.child,
   });
 
-  bool get _hasCustomThumbnail {
-    final rawUrl = (thumbnailUrl != null && thumbnailUrl!.trim().isNotEmpty)
-        ? thumbnailUrl!.trim()
-        : (imageUrl != null && imageUrl!.trim().isNotEmpty)
-        ? imageUrl!.trim()
-        : (assetPath != null && assetPath!.trim().isNotEmpty)
-        ? assetPath!.trim()
-        : null;
-    return rawUrl != null && rawUrl != defaultAsset;
+  String? get _resolvedImageUrl {
+    final thumb = thumbnailUrl?.trim();
+    if (thumb != null && thumb.isNotEmpty) return thumb;
+    final img = imageUrl?.trim();
+    if (img != null && img.isNotEmpty) return img;
+    final asset = assetPath?.trim();
+    if (asset != null && asset.isNotEmpty && asset != defaultAsset) {
+      return asset;
+    }
+    return null;
   }
 
   Widget _buildImage() {
-    final rawUrl = (thumbnailUrl != null && thumbnailUrl!.trim().isNotEmpty)
-        ? thumbnailUrl!.trim()
-        : (imageUrl != null && imageUrl!.trim().isNotEmpty)
-        ? imageUrl!.trim()
-        : (assetPath != null && assetPath!.trim().isNotEmpty)
-        ? assetPath!.trim()
-        : null;
+    final source = _resolvedImageUrl;
 
-    if (rawUrl == null) {
+    if (source == null) {
       return Image.asset(defaultAsset, fit: BoxFit.cover);
     }
 
-    if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://')) {
+    if (source.startsWith('http://') || source.startsWith('https://')) {
       return Image.network(
-        rawUrl,
+        source,
         fit: BoxFit.cover,
+        alignment: Alignment.center,
         errorBuilder: (context, error, stackTrace) =>
             Image.asset(defaultAsset, fit: BoxFit.cover),
       );
     }
 
     return Image.asset(
-      rawUrl,
+      source,
       fit: BoxFit.cover,
       errorBuilder: (context, error, stackTrace) =>
           Image.asset(defaultAsset, fit: BoxFit.cover),
@@ -67,45 +63,38 @@ class WorkoutHeroBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: height,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: const Color(0xFFF7EBE8),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          _buildImage(),
-          if (_hasCustomThumbnail)
-            Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  colors: [
-                    Colors.white.withValues(alpha: 0.90),
-                    Colors.white.withValues(alpha: 0.50),
-                    Colors.transparent,
-                  ],
-                  stops: const [0.0, 0.55, 0.95],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return Container(
+          height: height,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: const Color(0xFFF7EBE8),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Full-bleed background image covering the entire card
+              _buildImage(),
+
+              // Text content overlaid on the left side
+              Padding(
+                padding: contentPadding,
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth * 0.55,
+                    ),
+                    child: child,
+                  ),
                 ),
               ),
-            ),
-          Padding(
-            padding: contentPadding,
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [child],
-              ),
-            ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

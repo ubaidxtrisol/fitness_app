@@ -1,0 +1,11 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "fitness_app",
+            "request": "launch",
+            "type": "dart",
+            "args": ["--dart-define", "USE_NEXT_GEN_SDK=true"]
+        }
+    ]
+}

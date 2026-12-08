@@ -18,7 +18,6 @@ import 'package:fitness_app/features/player/widgets/video_backdrop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_confetti_plus/flutter_confetti_plus.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:video_player/video_player.dart';
 
 /// Exercise player — Figma 11:1235.
@@ -74,8 +73,9 @@ class _ExercisePlayerScreenState extends State<ExercisePlayerScreen>
   /// Durations the user dialled in on the detail screen, by exercise id.
   Map<String, int> _durationOverrides = const {};
 
-  /// Natural clip length per exercise index, filled in as clips initialise.
-  final Map<int, int> _clipSeconds = {};
+  bool _isFullscreen = false;
+  bool _showControls = true;
+  Timer? _hideControlsTimer;
 
   late int _index;
   late int _remaining;
@@ -126,7 +126,10 @@ class _ExercisePlayerScreenState extends State<ExercisePlayerScreen>
     _settingsSub?.cancel();
     _ticker?.cancel();
     _phaseTimer?.cancel();
+    _hideControlsTimer?.cancel();
     _controller?.dispose();
+    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
 
@@ -160,9 +163,7 @@ class _ExercisePlayerScreenState extends State<ExercisePlayerScreen>
     await _offerResume();
     if (!mounted) return;
 
-    await _loadVideo(_index);
-    if (!mounted) return;
-
+    // Set booted immediately so the screen, thumbnail, timer and controls show up instantly
     setState(() {
       _remaining = _durationFor(_index);
       _readyRemaining = _settings?.countdownSeconds ?? 5;
@@ -170,6 +171,9 @@ class _ExercisePlayerScreenState extends State<ExercisePlayerScreen>
       _booted = true;
     });
     _startReadyCountdown();
+
+    // Load video in background without blocking screen rendering
+    await _loadVideo(_index);
   }
 
   /// If this exact day was left mid-run, offers to pick up where it left off.
@@ -244,8 +248,8 @@ class _ExercisePlayerScreenState extends State<ExercisePlayerScreen>
   }
 
   /// How long this exercise runs for: the duration cached from the detail
-  /// screen's stepper, else the clip's own length, else the catalogue value.
-  /// The clip loops until the time is up, then the player skips on.
+  /// screen's stepper override, else the API catalogue duration.
+  /// The video clip loops continuously until this duration runs out.
   int _durationFor(int index) {
     if (widget.session.isEmpty) return 0;
 
@@ -253,9 +257,6 @@ class _ExercisePlayerScreenState extends State<ExercisePlayerScreen>
 
     final override = _durationOverrides[exercise.exerciseId];
     if (override != null && override > 0) return override;
-
-    final clip = _clipSeconds[index];
-    if (clip != null && clip > 0) return clip;
 
     return exercise.durationSeconds > 0 ? exercise.durationSeconds : 35;
   }
@@ -282,6 +283,7 @@ class _ExercisePlayerScreenState extends State<ExercisePlayerScreen>
     try {
       final controller = VideoPlayerController.networkUrl(Uri.parse(url));
       await controller.initialize();
+      // Ensure the video loops continuously for the entire duration
       await controller.setLooping(true);
       // Voice guidance owns the audio channel; when it is off the clip carries
       // the sound at the configured volume.
@@ -290,11 +292,9 @@ class _ExercisePlayerScreenState extends State<ExercisePlayerScreen>
         await controller.dispose();
         return;
       }
-      final natural = controller.value.duration.inSeconds;
       setState(() {
         _controller = controller;
         _videoReady = true;
-        if (natural > 0) _clipSeconds[index] = natural;
       });
       if (_phase == _Phase.playing) await controller.play();
     } catch (_) {
@@ -458,9 +458,46 @@ class _ExercisePlayerScreenState extends State<ExercisePlayerScreen>
     await _loadVideo(target);
     if (!mounted) return;
 
-    // The clip's length is only known once it has initialised.
-    setState(() => _remaining = _durationFor(target));
     if (_phase == _Phase.playing) _startPlayTicker();
+  }
+
+  void _toggleFullscreen() {
+    setState(() {
+      _isFullscreen = !_isFullscreen;
+      _showControls = true;
+    });
+    if (_isFullscreen) {
+      SystemChrome.setPreferredOrientations([
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      _startHideControlsTimer();
+    } else {
+      _hideControlsTimer?.cancel();
+      SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
+  }
+
+  void _startHideControlsTimer() {
+    _hideControlsTimer?.cancel();
+    _hideControlsTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted && _isFullscreen && _phase == _Phase.playing) {
+        setState(() => _showControls = false);
+      }
+    });
+  }
+
+  void _onLandscapeTap() {
+    setState(() {
+      _showControls = !_showControls;
+    });
+    if (_showControls) {
+      _startHideControlsTimer();
+    } else {
+      _hideControlsTimer?.cancel();
+    }
   }
 
   Future<void> _finish(PlayerOutcome outcome) async {
@@ -593,6 +630,12 @@ class _ExercisePlayerScreenState extends State<ExercisePlayerScreen>
       return const PlayerScaffold(child: SizedBox.shrink());
     }
 
+    if (_isFullscreen) {
+      return _buildLandscapePlayer();
+    }
+
+    final isPaused = _phase == _Phase.paused;
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -610,66 +653,86 @@ class _ExercisePlayerScreenState extends State<ExercisePlayerScreen>
         }
       },
       child: PlayerScaffold(
+        title: isPaused
+            ? null
+            : (widget.session.workoutTitle.isNotEmpty
+                  ? widget.session.workoutTitle
+                  : widget.session.dayTitle),
+        trailing: isPaused
+            ? null
+            : Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF4F4F6),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '${_index + 1}/${widget.session.length}',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
         onBack: !_booted
             ? () => Navigator.of(context).pop()
             : (_phase == _Phase.paused ? _resume : _pause),
         // The paused state (Figma 11:1312) has no back arrow of its own.
-        showBack: _phase != _Phase.paused,
-        child: !_booted
-            ? const SizedBox.shrink()
-            : AnimatedSwitcher(
-                duration: const Duration(milliseconds: 320),
-                switchInCurve: Curves.easeOut,
-                switchOutCurve: Curves.easeIn,
-                transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: animation,
-                  child: ScaleTransition(
-                    scale: Tween<double>(
-                      begin: 0.96,
-                      end: 1,
-                    ).animate(animation),
-                    child: child,
-                  ),
-                ),
-                child: KeyedSubtree(
-                  key: ValueKey(_phase),
-                  child: switch (_phase) {
-                    _Phase.getReady => _buildGetReady(),
-                    _Phase.playing => _buildPlaying(),
-                    _Phase.celebrating => _buildCelebrating(),
-                    _Phase.paused => _buildPaused(),
-                  },
-                ),
-              ),
+        showBack: !isPaused,
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 320),
+          switchInCurve: Curves.easeOut,
+          switchOutCurve: Curves.easeIn,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.96, end: 1).animate(animation),
+              child: child,
+            ),
+          ),
+          child: KeyedSubtree(
+            key: ValueKey(_phase),
+            child: switch (_phase) {
+              _Phase.getReady => _buildGetReady(),
+              _Phase.playing => _buildPlaying(),
+              _Phase.celebrating => _buildCelebrating(),
+              _Phase.paused => _buildPaused(),
+            },
+          ),
+        ),
       ),
     );
   }
 
   Widget _buildGetReady() {
     final exercise = widget.session.exerciseAt(_index);
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 17),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Spacer(),
-            // Same banner the player uses, so the hand-off is seamless.
-            VideoBanner(
-              controller: _controller,
-              isReady: _videoReady,
-              maxHeight: MediaQuery.sizeOf(context).height * 0.36,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+      child: Column(
+        children: [
+          // Video banner with fullscreen capability
+          VideoBanner(
+            controller: _controller,
+            isReady: _videoReady,
+            thumbnailUrl: exercise.thumbnailUrl,
+            height: MediaQuery.sizeOf(context).height * 0.32,
+            borderRadius: 20,
+            onFullscreen: _toggleFullscreen,
+          ),
+          const Spacer(),
+          PlayerSheet(
+            child: GetReadyCard(
+              remaining: _readyRemaining,
+              exerciseTitle: exercise.title,
+              onSkip: _skipReadyCountdown,
             ),
-            const Spacer(),
-            PlayerSheet(
-              child: GetReadyCard(
-                remaining: _readyRemaining,
-                exerciseTitle: exercise.title,
-                onSkip: _skipReadyCountdown,
-              ),
-            ),
-          ],
-        ),
+          ),
+          const Spacer(),
+        ],
       ),
     );
   }
@@ -700,155 +763,433 @@ class _ExercisePlayerScreenState extends State<ExercisePlayerScreen>
     final total = _durationFor(_index);
     final progress = total == 0 ? 0.0 : (total - _remaining) / total;
 
-    return SafeArea(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Spacer(),
-          // The clip plays in a banner at its own aspect ratio — filling
-          // the whole background cropped a 16:9 exercise to a strip.
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: VideoBanner(
-              controller: _controller,
-              isReady: _videoReady,
-              maxHeight: MediaQuery.sizeOf(context).height * 0.36,
-            ),
+          // Video Banner with fullscreen button
+          VideoBanner(
+            controller: _controller,
+            isReady: _videoReady,
+            thumbnailUrl: exercise.thumbnailUrl,
+            height: MediaQuery.sizeOf(context).height * 0.32,
+            borderRadius: 20,
+            onFullscreen: _toggleFullscreen,
           ),
+
           const Spacer(),
 
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: PlayerSheet(
-              child: Column(
-                children: [
-                  const SizedBox(height: 39),
+          // Properly handled controller card
+          PlayerSheet(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Live Countdown timer
+                Text(
+                  _format(_remaining),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 36,
+                    height: 1.1,
+                    letterSpacing: 0.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 8),
 
-                  // Countdown (11:1256)
-                  Text(
-                    _format(_remaining),
+                // Exercise title
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Text(
+                    exercise.title,
                     textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 29.12,
-                      height: 1,
-                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
                       color: AppColors.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 17),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: Text(
-                      exercise.title,
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        height: 1.125,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
+                ),
+
+                // Smooth Progress bar
+                const SizedBox(height: 18),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(100),
+                  child: LinearProgressIndicator(
+                    value: progress.clamp(0.0, 1.0),
+                    minHeight: 10,
+                    backgroundColor: AppColors.primaryLight,
+                    valueColor: const AlwaysStoppedAnimation<Color>(
+                      AppColors.primary,
+                    ),
+                  ),
+                ),
+
+                // Transport controls
+                const SizedBox(height: 20),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    // Previous Exercise
+                    IconButton(
+                      iconSize: 28,
+                      onPressed: _index > 0 ? () => _goTo(_index - 1) : null,
+                      icon: Icon(
+                        Icons.skip_previous_rounded,
+                        color: _index > 0
+                            ? AppColors.textLight
+                            : AppColors.textSecondary.withValues(alpha: 0.35),
+                        size: 32,
                       ),
                     ),
-                  ),
 
-                  // Progress bar (11:1269) — 305x10, r130
-                  const SizedBox(height: 21),
-                  SizedBox(
-                    width: 305,
-                    height: 10,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(130),
-                      child: LinearProgressIndicator(
-                        value: progress.clamp(0.0, 1.0),
-                        minHeight: 10,
-                        backgroundColor: AppColors.primaryLight,
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                          AppColors.primary,
+                    // Centered Circular Play/Pause button
+                    GestureDetector(
+                      onTap: _pause,
+                      child: Container(
+                        width: 58,
+                        height: 58,
+                        decoration: BoxDecoration(
+                          color: AppColors.primary,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.primary.withValues(alpha: 0.35),
+                              blurRadius: 14,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.pause_rounded,
+                          color: Colors.white,
+                          size: 32,
                         ),
                       ),
                     ),
-                  ),
 
-                  // Transport (11:1292)
-                  const SizedBox(height: 28),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 28, right: 21),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        _TransportButton(
-                          asset: 'assets/svgs/player_skip.svg',
-                          width: 17.23,
-                          height: 14.6797,
-                          quarterTurns: 2,
-                          onTap: () => _goTo(_index - 1),
-                        ),
-                        _TransportButton(
-                          asset: 'assets/svgs/player_play.svg',
-                          width: 17.5125,
-                          height: 18.5468,
-                          onTap: _pause,
-                        ),
-                        _TransportButton(
-                          asset: 'assets/svgs/player_skip.svg',
-                          width: 17.23,
-                          height: 14.6797,
-                          onTap: _completeCurrentExercise,
-                        ),
-                      ],
+                    // Next Exercise
+                    IconButton(
+                      iconSize: 28,
+                      onPressed: _completeCurrentExercise,
+                      icon: const Icon(
+                        Icons.skip_next_rounded,
+                        color: AppColors.textLight,
+                        size: 32,
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+              ],
             ),
           ),
 
-          // "1/7" (11:1297)
-          const SizedBox(height: 22),
-          Text(
-            widget.session.positionLabel(_index),
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w400,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 28),
+          const Spacer(),
         ],
       ),
     );
   }
-}
 
-/// A 24x24 tap target holding one exported glyph at its designed size.
-class _TransportButton extends StatelessWidget {
-  final String asset;
-  final double width;
-  final double height;
-  final int quarterTurns;
-  final VoidCallback onTap;
+  Widget _buildLandscapePlayer() {
+    final exercise = widget.session.exerciseAt(_index);
+    final total = _durationFor(_index);
+    final progress = total == 0 ? 0.0 : (total - _remaining) / total;
+    final isPlaying = _phase == _Phase.playing;
 
-  const _TransportButton({
-    required this.asset,
-    required this.width,
-    required this.height,
-    this.quarterTurns = 0,
-    required this.onTap,
-  });
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        _toggleFullscreen();
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: GestureDetector(
+          onTap: _onLandscapeTap,
+          behavior: HitTestBehavior.opaque,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Video Player centered with exact native aspect ratio
+              Center(
+                child:
+                    _videoReady &&
+                        _controller != null &&
+                        _controller!.value.isInitialized
+                    ? AspectRatio(
+                        aspectRatio: _controller!.value.aspectRatio > 0
+                            ? _controller!.value.aspectRatio
+                            : 16 / 9,
+                        child: VideoPlayer(_controller!),
+                      )
+                    : Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          if (exercise.thumbnailUrl.isNotEmpty)
+                            Image.network(
+                              exercise.thumbnailUrl,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => Image.asset(
+                                'assets/images/player_model.png',
+                                fit: BoxFit.contain,
+                              ),
+                            )
+                          else
+                            Image.asset(
+                              'assets/images/player_model.png',
+                              fit: BoxFit.contain,
+                            ),
+                          const Center(
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.8,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
 
-  @override
-  Widget build(BuildContext context) {
-    Widget glyph = SvgPicture.asset(asset, width: width, height: height);
-    if (quarterTurns != 0) {
-      glyph = RotatedBox(quarterTurns: quarterTurns, child: glyph);
-    }
+              // Controls Overlay
+              AnimatedOpacity(
+                opacity: _showControls ? 1.0 : 0.0,
+                duration: const Duration(milliseconds: 200),
+                child: IgnorePointer(
+                  ignoring: !_showControls,
+                  child: Stack(
+                    children: [
+                      // Top Bar Scrim
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 24,
+                            vertical: 16,
+                          ),
+                          decoration: const BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Colors.black87, Colors.transparent],
+                            ),
+                          ),
+                          child: SafeArea(
+                            bottom: false,
+                            child: Row(
+                              children: [
+                                GestureDetector(
+                                  onTap: _toggleFullscreen,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(8),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.2,
+                                      ),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(
+                                      Icons.fullscreen_exit_rounded,
+                                      color: Colors.white,
+                                      size: 22,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        exercise.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      Text(
+                                        widget.session.positionLabel(_index),
+                                        style: TextStyle(
+                                          color: Colors.white.withValues(
+                                            alpha: 0.7,
+                                          ),
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: SizedBox(width: 24, height: 24, child: Center(child: glyph)),
+                      // Center Play/Pause button
+                      Center(
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            if (_index > 0)
+                              GestureDetector(
+                                onTap: () {
+                                  _startHideControlsTimer();
+                                  _goTo(_index - 1);
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.4),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.skip_previous_rounded,
+                                    color: Colors.white,
+                                    size: 30,
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(width: 32),
+                            GestureDetector(
+                              onTap: () {
+                                _startHideControlsTimer();
+                                if (isPlaying) {
+                                  _pause();
+                                } else {
+                                  _resume();
+                                }
+                              },
+                              child: Container(
+                                width: 64,
+                                height: 64,
+                                decoration: BoxDecoration(
+                                  color: AppColors.primary,
+                                  shape: BoxShape.circle,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: AppColors.primary.withValues(
+                                        alpha: 0.4,
+                                      ),
+                                      blurRadius: 16,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                child: Icon(
+                                  isPlaying
+                                      ? Icons.pause_rounded
+                                      : Icons.play_arrow_rounded,
+                                  color: Colors.white,
+                                  size: 36,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 32),
+                            GestureDetector(
+                              onTap: () {
+                                _startHideControlsTimer();
+                                _completeCurrentExercise();
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.4),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.skip_next_rounded,
+                                  color: Colors.white,
+                                  size: 30,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      // Bottom Bar Scrim
+                      Positioned(
+                        bottom: 0,
+                        left: 0,
+                        right: 0,
+                        child: Container(
+                          padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
+                          decoration: const BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.bottomCenter,
+                              end: Alignment.topCenter,
+                              colors: [Colors.black87, Colors.transparent],
+                            ),
+                          ),
+                          child: SafeArea(
+                            top: false,
+                            child: Row(
+                              children: [
+                                Text(
+                                  _format(_remaining),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(100),
+                                    child: LinearProgressIndicator(
+                                      value: progress.clamp(0.0, 1.0),
+                                      minHeight: 8,
+                                      backgroundColor: Colors.white.withValues(
+                                        alpha: 0.25,
+                                      ),
+                                      valueColor:
+                                          const AlwaysStoppedAnimation<Color>(
+                                            AppColors.primary,
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                Text(
+                                  _format(total),
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.7),
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                GestureDetector(
+                                  onTap: _toggleFullscreen,
+                                  child: const Icon(
+                                    Icons.fullscreen_exit_rounded,
+                                    color: Colors.white,
+                                    size: 26,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -1,82 +1,79 @@
 import 'package:flutter/material.dart';
 
-/// Challenge hero — Figma 12:1854 (detail) and 12:2480 (day).
+/// Challenge hero banner.
 ///
-/// 361x169, r20, `#fbe3e5`, with the pink artwork behind and the model bleeding
-/// off the top-right. Only the overlaid copy differs between the two nodes.
+/// 361x172, r16, with full-bleed thumbnail cover.
+/// If [child] is null, renders only the thumbnail image with no text or card.
 class ChallengeHeroBanner extends StatelessWidget {
-  static const double _designWidth = 361;
-  static const double height = 169;
+  static const String defaultAsset = 'assets/images/challenge_banner.png';
+  static const double height = 172;
 
   final EdgeInsets contentPadding;
-  final Widget child;
+  final Widget? child;
+  final String? thumbnailUrl;
 
   const ChallengeHeroBanner({
     super.key,
-    required this.contentPadding,
-    required this.child,
+    this.contentPadding = EdgeInsets.zero,
+    this.child,
+    this.thumbnailUrl,
   });
+
+  Widget _buildImage() {
+    final thumb = thumbnailUrl?.trim();
+
+    if (thumb != null && thumb.isNotEmpty) {
+      if (thumb.startsWith('http://') || thumb.startsWith('https://')) {
+        return Image.network(
+          thumb,
+          fit: BoxFit.cover,
+          alignment: Alignment.center,
+          errorBuilder: (context, error, stackTrace) =>
+              Image.asset(defaultAsset, fit: BoxFit.cover),
+        );
+      }
+      return Image.asset(
+        thumb,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) =>
+            Image.asset(defaultAsset, fit: BoxFit.cover),
+      );
+    }
+
+    return Image.asset(
+      defaultAsset,
+      fit: BoxFit.cover,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // The model is placed by design coordinates, so scale them if the
-        // banner is not exactly 361 wide.
-        final scale = constraints.maxWidth / _designWidth;
-
-        return Container(
-          height: height,
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: const Color(0xFFFBE3E5),
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: const [
-              BoxShadow(color: Color(0x0A000000), blurRadius: 4),
-            ],
+    return Container(
+      height: height,
+      width: double.infinity,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: const Color(0xFFFBE3E5),
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A000000),
+            blurRadius: 8,
+            offset: Offset(0, 2),
           ),
-          child: Stack(
-            children: [
-              // Artwork (12:1874) — 361x180 anchored one pixel above the top.
-              Positioned(
-                left: 0,
-                top: -1 * scale,
-                width: constraints.maxWidth,
-                height: 180 * scale,
-                child: Image.asset(
-                  'assets/images/challenge_banner.png',
-                  fit: BoxFit.cover,
-                ),
-              ),
-
-              // Model (12:1853) — 164x299 at (181, -61), bleeding off the top.
-              Positioned(
-                left: 181 * scale,
-                top: -61 * scale,
-                width: 164 * scale,
-                height: 299 * scale,
-                child: Image.asset(
-                  'assets/images/challenge_model.png',
-                  fit: BoxFit.cover,
-                  alignment: Alignment.topCenter,
-                ),
-              ),
-
-              Padding(
-                padding: contentPadding,
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [child],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+        ],
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          _buildImage(),
+          if (child != null)
+            Padding(
+              padding: contentPadding,
+              child: child!,
+            ),
+        ],
+      ),
     );
   }
 }

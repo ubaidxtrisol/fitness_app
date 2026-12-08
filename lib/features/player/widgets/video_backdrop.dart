@@ -1,3 +1,4 @@
+import 'package:fitness_app/core/constants/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
@@ -40,64 +41,140 @@ class VideoBackdrop extends StatelessWidget {
   }
 }
 
-/// The exercise clip in a rounded banner at its own aspect ratio.
-///
-/// The banner takes the full width it is given and derives its height from the
-/// clip, so nothing is cropped; [maxHeight] caps it so a portrait clip cannot
-/// push the player sheet off-screen, and the banner narrows to keep the ratio
-/// when that cap bites. Falls back to the bundled artwork until the clip is
-/// ready.
+/// The exercise clip in a rounded banner with high-quality aspect-ratio fitting.
 class VideoBanner extends StatelessWidget {
   final VideoPlayerController? controller;
   final bool isReady;
+  final String? thumbnailUrl;
   final String fallbackAsset;
+  final double? height;
   final double maxHeight;
   final double borderRadius;
+  final VoidCallback? onFullscreen;
 
   const VideoBanner({
     super.key,
     required this.controller,
     required this.isReady,
+    this.thumbnailUrl,
     this.fallbackAsset = 'assets/images/player_model.png',
+    this.height,
     this.maxHeight = 320,
-    this.borderRadius = 26,
+    this.borderRadius = 20,
+    this.onFullscreen,
   });
-
-  /// 16:9 until the clip reports otherwise, so the banner does not jump size
-  /// when playback starts.
-  static const double _defaultRatio = 16 / 9;
 
   @override
   Widget build(BuildContext context) {
     final player = controller;
-    final ready = player != null && isReady;
-    final reported = ready ? player.value.aspectRatio : 0.0;
-    final ratio = reported > 0 ? reported : _defaultRatio;
+    final ready = player != null && isReady && player.value.isInitialized;
+    final bannerHeight = height ?? maxHeight;
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final available = constraints.maxWidth;
-        final height = (available / ratio).clamp(1.0, maxHeight);
-        final width = height * ratio;
-
-        return Center(
-          child: SizedBox(
-            width: width > available ? available : width,
-            height: height,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(borderRadius),
-              child: ColoredBox(
-                color: Colors.black,
-                child: ready
-                    // The box already carries the clip's ratio, so a bare
-                    // VideoPlayer fills it without distorting.
-                    ? VideoPlayer(player)
-                    : Image.asset(fallbackAsset, fit: BoxFit.cover),
-              ),
+    return Center(
+      child: Container(
+        width: double.infinity,
+        height: bannerHeight,
+        decoration: BoxDecoration(
+          color: const Color(0xFF101014),
+          borderRadius: BorderRadius.circular(borderRadius),
+          border: Border.all(color: const Color(0xFFE5E5EA), width: 1),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x14000000),
+              blurRadius: 16,
+              offset: Offset(0, 4),
             ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(borderRadius),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // When ready: render video at its exact native aspect ratio without stretching
+              if (ready) ...[
+                Center(
+                  child: AspectRatio(
+                    aspectRatio: player.value.aspectRatio > 0
+                        ? player.value.aspectRatio
+                        : 16 / 9,
+                    child: VideoPlayer(player),
+                  ),
+                ),
+                if (player.value.isBuffering)
+                  const Center(
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.8,
+                      color: AppColors.primary,
+                    ),
+                  ),
+              ] else ...[
+                // When loading / not ready: show exercise thumbnail or fallback image
+                if (thumbnailUrl != null && thumbnailUrl!.isNotEmpty)
+                  Image.network(
+                    thumbnailUrl!,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) =>
+                        Image.asset(fallbackAsset, fit: BoxFit.cover),
+                  )
+                else
+                  Image.asset(fallbackAsset, fit: BoxFit.cover),
+
+                // Frosted dark overlay
+                ColoredBox(color: Colors.black.withValues(alpha: 0.35)),
+
+                // Polished centered spinner so user knows video is loading
+                Center(
+                  child: Container(
+                    width: 50,
+                    height: 50,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.6),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.25),
+                        width: 1,
+                      ),
+                    ),
+                    child: const CircularProgressIndicator(
+                      strokeWidth: 2.8,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+              ],
+
+              // Fullscreen toggle button
+              if (onFullscreen != null)
+                Positioned(
+                  right: 12,
+                  bottom: 12,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onFullscreen,
+                    child: Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.65),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.3),
+                          width: 1,
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.fullscreen_rounded,
+                        color: Colors.white,
+                        size: 22,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }

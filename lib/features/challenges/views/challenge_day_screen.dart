@@ -162,7 +162,7 @@ class _ChallengeDayScreenState extends State<ChallengeDayScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: const WorkoutAppBar(showFavorite: false),
+      appBar: WorkoutAppBar(showFavorite: false, title: day.title),
       body: Column(
         children: [
           Expanded(
@@ -170,34 +170,11 @@ class _ChallengeDayScreenState extends State<ChallengeDayScreen> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
               physics: const BouncingScrollPhysics(),
               children: [
-                // Hero (12:2480) — "Day 1" over the challenge name.
+                // Hero banner — workout thumbnail with no text or card on it.
                 ChallengeHeroBanner(
-                  contentPadding: const EdgeInsets.only(left: 24, top: 58),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        day.title,
-                        style: const TextStyle(
-                          fontSize: 29.308,
-                          height: 1.1,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                      6.513.heightBox,
-                      Text(
-                        challenge.title,
-                        style: const TextStyle(
-                          fontSize: 17.91,
-                          height: 1.1,
-                          fontWeight: FontWeight.w300,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
+                  thumbnailUrl: day.thumbnailUrl.isNotEmpty
+                      ? day.thumbnailUrl
+                      : challenge.thumbnailUrl,
                 ),
                 18.heightBox,
 

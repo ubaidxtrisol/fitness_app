@@ -203,41 +203,38 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
         padding: const EdgeInsets.fromLTRB(16, 11, 16, 30),
         physics: const BouncingScrollPhysics(),
         children: [
-          // Hero banner (16:374) — matching the workout/day hero banner layout.
+          // Hero banner (16:374 / 287:396) — matching the workout/day hero banner layout.
           WorkoutHeroBanner(
             contentPadding: const EdgeInsets.only(left: 22, top: 46),
             thumbnailUrl: exercise.thumbnailUrl,
-            child: SizedBox(
-              width: MediaQuery.of(context).size.width * 0.52,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    widget.dayLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 29.308,
-                      height: 1.1,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
-                    ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  widget.dayLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 29.308,
+                    height: 1.1,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary,
                   ),
-                  6.513.heightBox,
-                  Text(
-                    exercise.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 17.91,
-                      height: 1.1,
-                      fontWeight: FontWeight.w300,
-                      color: AppColors.textPrimary,
-                    ),
+                ),
+                6.513.heightBox,
+                Text(
+                  exercise.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 17.91,
+                    height: 1.1,
+                    fontWeight: FontWeight.w300,
+                    color: AppColors.textPrimary,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
           22.heightBox,

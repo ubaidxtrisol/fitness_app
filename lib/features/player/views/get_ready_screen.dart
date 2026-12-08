@@ -68,32 +68,30 @@ class _GetReadyScreenState extends State<GetReadyScreen> {
   @override
   Widget build(BuildContext context) {
     return PlayerScaffold(
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 17),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Spacer(),
-              // Same banner the player uses, so the hand-off is seamless.
-              VideoBanner(
-                controller: widget.controller,
-                isReady: widget.isVideoReady,
-                maxHeight: MediaQuery.sizeOf(context).height * 0.36,
+      title: 'Get Ready',
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+        child: Column(
+          children: [
+            // Same banner the player uses, so the hand-off is seamless.
+            VideoBanner(
+              controller: widget.controller,
+              isReady: widget.isVideoReady,
+              thumbnailUrl: widget.exercise.thumbnailUrl,
+              height: MediaQuery.sizeOf(context).height * 0.32,
+            ),
+            const Spacer(),
+            PlayerSheet(
+              child: GetReadyCard(
+                remaining: _remaining,
+                exerciseTitle: widget.exercise.title,
+                onSkip: () {
+                  _ticker?.cancel();
+                  widget.onSkip();
+                },
               ),
-              Spacer(),
-              PlayerSheet(
-                child: GetReadyCard(
-                  remaining: _remaining,
-                  exerciseTitle: widget.exercise.title,
-                  onSkip: () {
-                    _ticker?.cancel();
-                    widget.onSkip();
-                  },
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

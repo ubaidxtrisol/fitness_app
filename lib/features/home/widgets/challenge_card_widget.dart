@@ -10,7 +10,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 /// [gridScale] times larger. Every measurement below is the 113pt base times
 /// [scale], so both nodes come from one component.
 class ChallengeCardWidget extends StatefulWidget {
-  static const double width = 123;
+  static const double width = 253;
   static const double height = 152;
 
   /// 172.25608 / 113 — the Challenges grid (Figma 11:1397).
